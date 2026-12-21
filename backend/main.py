@@ -1,6 +1,12 @@
 """The UnderCover backend."""
 
-from fastapi import FastAPI
+import json
+from contextlib import closing
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+
+from backend.database import connect
 
 app = FastAPI(title="UnderCover")
 
@@ -9,3 +15,63 @@ app = FastAPI(title="UnderCover")
 def health() -> dict[str, str]:
     """Check that the backend is running."""
     return {"status": "ok"}
+
+
+@app.get("/api/claims", operation_id="list_claims")
+def list_claims() -> list[dict[str, Any]]:
+    """List the claims in the queue."""
+    with closing(connect()) as db:
+        rows = db.execute(
+            "SELECT claim_id, status, data FROM claims ORDER BY claim_id"
+        ).fetchall()
+    return [
+        {
+            "claim_id": row["claim_id"],
+            "status": row["status"],
+            "summary": json.loads(row["data"])["summary"],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/api/claims/{claim_id}", operation_id="get_claim")
+def get_claim(claim_id: str) -> dict[str, Any]:
+    """Read a claim and its policy and claim history."""
+    with closing(connect()) as db:
+        row = db.execute(
+            """SELECT claims.data AS claim, claims.status, policies.data AS policy,
+                      customers.data AS customer
+               FROM claims
+               JOIN policies ON policies.policy_id = claims.policy_id
+               JOIN customers ON customers.customer_id = claims.customer_id
+               WHERE claims.claim_id = ?""",
+            (claim_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Claim not found")
+    claim = json.loads(row["claim"])
+    claim["status"] = row["status"]
+    return {
+        "claim": claim,
+        "policy": json.loads(row["policy"]),
+        "customer": json.loads(row["customer"]),
+        "policy_wording": "/api/policy-wording",
+    }
+
+
+@app.get("/api/policy-wording", operation_id="get_policy_wording")
+def get_policy_wording() -> str:
+    """Read the policy wording."""
+    with closing(connect()) as db:
+        row = db.execute(
+            "SELECT data FROM settings WHERE name = ?", ("policy_wording",)
+        ).fetchone()
+    return json.loads(row["data"])
+
+
+@app.get("/api/handlers", operation_id="list_handlers")
+def list_handlers() -> list[dict[str, Any]]:
+    """List the handlers available for sign-off."""
+    with closing(connect()) as db:
+        rows = db.execute("SELECT data FROM handlers ORDER BY handler_id").fetchall()
+    return [json.loads(row["data"]) for row in rows]

@@ -1,10 +1,9 @@
 # Status
 
-A hello-world skeleton with every check in place:
+Phase 1 of the pilot is complete:
 
-- `backend/`: one route, `GET /api/health`
-- `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
+- `backend/`: SQLite seeding and read-only routes for the queue, claim details, policy wording and handlers; the health route remains available.
+- Customer contact details are excluded from the customer record returned by the API.
+- `agent/`, `dashboard/` and `e2e/` remain the hello-world skeleton.
 
-Nothing of UnderCover is built yet. Update this file as you build.
+Run `uv run -m backend.seed` once to initialize the local database, then `npm run dev`. Seeding resets the pilot queue and its decisions, payments and events. Set `UNDERCOVER_DB_PATH` to use a different SQLite file.
