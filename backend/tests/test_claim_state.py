@@ -38,3 +38,16 @@ def test_claim_state_and_validation_errors(client, decision):
     invalid["policy_sections"] = [" "]
     assert client.post("/api/claims/CLM-1001/decision", json=invalid).status_code == 422
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "in_progress"
+
+
+def test_decision_rejects_bad_explanation_and_policy_section(client, decision):
+    assert client.post("/api/claims/CLM-1001/start").status_code == 200
+    invalid = decision("decline")
+    invalid["explanation"] = "One sentence."
+    assert client.post("/api/claims/CLM-1001/decision", json=invalid).status_code == 422
+    invalid = decision("decline")
+    invalid["policy_sections"] = ["99"]
+    response = client.post("/api/claims/CLM-1001/decision", json=invalid)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Unknown policy section"
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "in_progress"

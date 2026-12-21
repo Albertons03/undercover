@@ -1,6 +1,7 @@
 """Transactional claim decisions and simulated payments."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 
@@ -64,6 +65,14 @@ def record_decision(claim_id: str, decision: Decision) -> None:
         db.execute("BEGIN IMMEDIATE")
         if _claim(db, claim_id)["status"] != "in_progress":
             raise HTTPException(status_code=409, detail="Claim is not in progress")
+        wording = json.loads(
+            db.execute(
+                "SELECT data FROM settings WHERE name = 'policy_wording'"
+            ).fetchone()["data"]
+        )
+        for section in decision.policy_sections:
+            if not re.search(rf"^## {re.escape(section)}\.", wording, re.MULTILINE):
+                raise HTTPException(status_code=422, detail="Unknown policy section")
         db.execute(
             """INSERT INTO decisions (claim_id, outcome, amount_cents, data)
                VALUES (?, ?, ?, ?)""",
@@ -85,6 +94,17 @@ def record_decision(claim_id: str, decision: Decision) -> None:
             )
         else:
             _pay(db, claim_id, decision.payout_cents)
+
+
+def fail_claim(claim_id: str) -> None:
+    """Return an undecided failed claim to the waiting queue."""
+    with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if _claim(db, claim_id)["status"] != "in_progress":
+            raise HTTPException(status_code=409, detail="Claim is not in progress")
+        db.execute(
+            "UPDATE claims SET status = 'waiting' WHERE claim_id = ?", (claim_id,)
+        )
 
 
 def sign_off(claim_id: str, handler_id: str) -> None:

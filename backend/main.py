@@ -7,7 +7,14 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 
 from backend.database import connect
-from backend.payments import pay_claim, record_decision, sign_off, start_claim
+from backend.instructions import INSTRUCTIONS
+from backend.payments import (
+    fail_claim,
+    pay_claim,
+    record_decision,
+    sign_off,
+    start_claim,
+)
 from backend.schemas import Decision, PaymentRequest, SignOffRequest
 
 app = FastAPI(title="UnderCover")
@@ -79,11 +86,24 @@ def list_handlers() -> list[dict[str, Any]]:
     return [json.loads(row["data"]) for row in rows]
 
 
+@app.get("/api/agent/instructions", operation_id="get_agent_instructions")
+def agent_instructions() -> str:
+    """Read the claim agent's instructions."""
+    return INSTRUCTIONS
+
+
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
 def start(claim_id: str) -> dict[str, str]:
     """Start work on a waiting claim."""
     start_claim(claim_id)
     return {"status": "in_progress"}
+
+
+@app.post("/api/claims/{claim_id}/fail", operation_id="fail_claim")
+def fail(claim_id: str) -> dict[str, str]:
+    """Return a failed claim to the waiting queue."""
+    fail_claim(claim_id)
+    return {"status": "waiting"}
 
 
 @app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")

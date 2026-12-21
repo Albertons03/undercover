@@ -185,25 +185,25 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [ ] `run()` accepts a claim id and thread id and is callable with a stub LLM.
-- [ ] The default model remains `openai/gpt-6-luna` and `MODEL_NAME` overrides it.
-- [ ] Agent tool calls are limited to authorized claim, policy, history and decision operations.
-- [ ] Structured output accepts only `approve`, `decline` or `refer`.
-- [ ] Approvals include a non-negative payout, a reconciled itemized calculation in exact cents and policy references.
-- [ ] Declines and referrals include the reason, relevant policy reference and any missing-information basis.
-- [ ] The explanation is two or three sentences.
-- [ ] Unit tests inspect tool registration, model context and backend requests to verify no sign-off, payment, evaluation data or unnecessary PII is exposed.
-- [ ] A stubbed adversarial tool request and prompt-injection-style claim cannot cause an unregistered operation to execute; the test does not claim to prove immunity to prompt injection.
-- [ ] A looping or stalled stub reaches the iteration or time limit and fails without recording a decision or payment; use a controlled clock or timeout in tests.
-- [ ] Integration tests run the agent with `GenericFakeChatModel` or an equivalent stub and `TestClient`.
+- [x] `run()` accepts a claim id and thread id and is callable with a stub LLM.
+- [x] The default model remains `openai/gpt-6-luna` and `MODEL_NAME` overrides it.
+- [x] Agent tool calls are limited to authorized claim, policy, history and decision operations.
+- [x] Structured output accepts only `approve`, `decline` or `refer`.
+- [x] Approvals include a non-negative payout, a reconciled itemized calculation in exact cents and policy references.
+- [x] Declines and referrals include the reason, relevant policy reference and any missing-information basis.
+- [x] The explanation is two or three sentences.
+- [x] Unit tests inspect tool registration, model context and backend requests to verify no sign-off, payment, evaluation data or unnecessary PII is exposed.
+- [x] A stubbed adversarial tool request and prompt-injection-style claim cannot cause an unregistered operation to execute; the test does not claim to prove immunity to prompt injection.
+- [x] A looping or stalled stub reaches the iteration or time limit and fails without recording a decision or payment; use a controlled clock or timeout in tests.
+- [x] Integration tests run the agent with `GenericFakeChatModel` or an equivalent stub and `TestClient`.
 
 **Specific validation commands and expected results:**
 
-- [ ] `uv run pytest agent/tests/test_agent.py -q`: stubbed tests pass without network calls.
-- [ ] `uv run pytest agent/tests -q --cov=agent --cov-report=term-missing`: at least 80% coverage.
-- [ ] Stub model test: valid approve payload is submitted through the backend and a state transition is persisted.
-- [ ] Stub model test: malformed model output is rejected and the claim is left safe rather than paying or deciding.
-- [ ] `uv run ruff format --check`, `uv run ruff check`, and `pyright`: pass.
+- [x] `uv run pytest agent/tests/test_agent.py -q`: stubbed tests pass without network calls.
+- [x] `uv run pytest agent/tests -q --cov=agent --cov-report=term-missing`: at least 80% coverage.
+- [x] Stub model test: valid approve payload is submitted through the backend and a state transition is persisted.
+- [x] Stub model test: malformed model output is rejected and the claim is left safe rather than paying or deciding.
+- [x] `uv run ruff format --check`, `uv run ruff check`, and `pyright`: pass.
 
 ## Phase 4: Agent execution observability and instructions
 

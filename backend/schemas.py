@@ -1,5 +1,6 @@
 """Request schemas for claim decisions and payments."""
 
+import re
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -71,6 +72,9 @@ class Decision(BaseModel):
             raise ValueError("Declines and referrals cannot include a payout")
         if any(not section.strip() for section in self.policy_sections):
             raise ValueError("Policy references cannot be blank")
+        sentences = re.findall(r"[.!?](?=\s|$)", self.explanation.strip())
+        if len(sentences) not in (2, 3):
+            raise ValueError("Explanation must contain two or three sentences")
         return self
 
 
