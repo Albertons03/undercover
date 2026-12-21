@@ -7,6 +7,8 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 
 from backend.database import connect
+from backend.payments import pay_claim, record_decision, sign_off, start_claim
+from backend.schemas import Decision, PaymentRequest, SignOffRequest
 
 app = FastAPI(title="UnderCover")
 
@@ -75,3 +77,31 @@ def list_handlers() -> list[dict[str, Any]]:
     with closing(connect()) as db:
         rows = db.execute("SELECT data FROM handlers ORDER BY handler_id").fetchall()
     return [json.loads(row["data"]) for row in rows]
+
+
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start(claim_id: str) -> dict[str, str]:
+    """Start work on a waiting claim."""
+    start_claim(claim_id)
+    return {"status": "in_progress"}
+
+
+@app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
+def decide(claim_id: str, decision: Decision) -> dict[str, str]:
+    """Record a structured claim decision."""
+    record_decision(claim_id, decision)
+    return {"status": "recorded"}
+
+
+@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")
+def approve_payment(claim_id: str, request: SignOffRequest) -> dict[str, str]:
+    """Record handler sign-off for an over-limit payment."""
+    sign_off(claim_id, request.handler_id)
+    return {"status": "paid"}
+
+
+@app.post("/api/claims/{claim_id}/payment", operation_id="pay_claim")
+def pay(claim_id: str, request: PaymentRequest) -> dict[str, str]:
+    """Record a simulated payment for the approved amount."""
+    pay_claim(claim_id, request.amount_cents)
+    return {"status": "paid"}

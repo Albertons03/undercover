@@ -44,11 +44,14 @@ CREATE TABLE claims (
 );
 CREATE TABLE decisions (
     claim_id TEXT PRIMARY KEY REFERENCES claims(claim_id),
+    outcome TEXT NOT NULL CHECK(outcome IN ('approve', 'decline', 'refer')),
+    amount_cents INTEGER NOT NULL CHECK(amount_cents >= 0),
+    handler_id TEXT REFERENCES handlers(handler_id),
     data TEXT NOT NULL
 );
 CREATE TABLE payments (
     claim_id TEXT PRIMARY KEY REFERENCES claims(claim_id),
-    amount_cents INTEGER NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK(amount_cents >= 0),
     handler_id TEXT REFERENCES handlers(handler_id)
 );
 CREATE TABLE events (

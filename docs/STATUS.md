@@ -1,8 +1,9 @@
 # Status
 
-Phase 1 of the pilot is complete:
+Phases 1 and 2 of the pilot are complete:
 
 - `backend/`: SQLite seeding and read-only routes for the queue, claim details, policy wording and handlers; the health route remains available.
+- The backend records structured decisions, enforces sign-off above $1,000 and records exactly one simulated payment in integer cents. Handler selection is not authenticated.
 - Customer contact details are excluded from the customer record returned by the API.
 - `agent/`, `dashboard/` and `e2e/` remain the hello-world skeleton.
 

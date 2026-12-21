@@ -130,22 +130,22 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [ ] An approved payout of exactly $1,000 automatically records one simulated payment and becomes `decided` without sign-off.
-- [ ] An approved payout of $1,000.01 moves to `waiting_for_sign_off` with no payment; valid sign-off automatically records one payment and becomes `decided`.
-- [ ] Direct repeated calls to the payment operation return a conflict or idempotent already-paid response and never create a second payment.
-- [ ] Concurrent payment and sign-off attempts result in exactly one payment and no partial state, enforced by the database.
-- [ ] The payment operation rejects amounts both below and above the persisted approved amount, including fractional cents.
-- [ ] Invalid handler, invalid state and invalid amount responses use clear HTTP status codes and no payment occurs.
-- [ ] Declined and referred claims become `decided`, cannot be paid and cannot be automatically reprocessed.
-- [ ] The payment operation is separate from the agent decision operation.
-- [ ] Unit tests cover exact cents, threshold boundaries, sign-off, duplicate, invalid state and invalid amount cases.
-- [ ] Integration tests use `TestClient` and isolated SQLite databases to verify transactional transitions, concurrent payment/sign-off requests and payment persistence.
+- [x] An approved payout of exactly $1,000 automatically records one simulated payment and becomes `decided` without sign-off.
+- [x] An approved payout of $1,000.01 moves to `waiting_for_sign_off` with no payment; valid sign-off automatically records one payment and becomes `decided`.
+- [x] Direct repeated calls to the payment operation return a conflict or idempotent already-paid response and never create a second payment.
+- [x] Concurrent payment and sign-off attempts result in exactly one payment and no partial state, enforced by the database.
+- [x] The payment operation rejects amounts both below and above the persisted approved amount, including fractional cents.
+- [x] Invalid handler, invalid state and invalid amount responses use clear HTTP status codes and no payment occurs.
+- [x] Declined and referred claims become `decided`, cannot be paid and cannot be automatically reprocessed.
+- [x] The payment operation is separate from the agent decision operation.
+- [x] Unit tests cover exact cents, threshold boundaries, sign-off, duplicate, invalid state and invalid amount cases.
+- [x] Integration tests use `TestClient` and isolated SQLite databases to verify transactional transitions, concurrent payment/sign-off requests and payment persistence.
 
 **Specific validation commands and expected results:**
 
-- [ ] `uv run pytest backend/tests/test_payments.py backend/tests/test_claim_state.py -q`: all focused tests pass.
-- [ ] Focused integration tests create a valid approved-over-limit fixture, attempt direct payment before sign-off and assert HTTP 409 with no payment; sign-off then produces exactly one matching payment.
-- [ ] Threshold tests assert automatic payment at $1,000 and a hold at $1,000.01; concurrent requests and mismatched amounts leave at most one exact payment.
+- [x] `uv run pytest backend/tests/test_payments.py backend/tests/test_claim_state.py -q`: all focused tests pass.
+- [x] Focused integration tests create a valid approved-over-limit fixture, attempt direct payment before sign-off and assert HTTP 409 with no payment; sign-off then produces exactly one matching payment.
+- [x] Threshold tests assert automatic payment at $1,000 and a hold at $1,000.01; concurrent requests and mismatched amounts leave at most one exact payment.
 
 ## Phase 3: Restricted claim-agent integration
 
