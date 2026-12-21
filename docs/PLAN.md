@@ -350,25 +350,25 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [ ] `npm run check` passes end to end.
-- [ ] Python `ruff` formatting and lint, `pyright`, pytest and 80% coverage pass.
-- [ ] TypeScript Prettier, ESLint, strict `tsc`, Vitest and 80% coverage pass.
-- [ ] Playwright Chromium tests pass.
-- [ ] Automated Python and browser tests fail closed on live LLM access, including when a stub is accidentally omitted; a test proves the guard works.
-- [ ] No evaluation, held-out or security-answer file is read during tests.
-- [ ] Browser validation confirms queue, detail, timeline, instructions and sign-off behavior.
-- [ ] Direct API and concurrent integration tests prove an over-limit payment is blocked until sign-off, the amount must exactly match, and only one payment is recorded.
-- [ ] Tests demonstrate expired-run recovery and rejection of a stale decision without payment or overwrite.
-- [ ] The final report distinguishes software correctness from unmeasured AI decision quality.
-- [ ] `docs/STATUS.md` reports the implemented pilot accurately.
-- [ ] Every completed phase checkbox in this plan is checked.
+- [x] `npm run check` passes end to end.
+- [x] Python `ruff` formatting and lint, `pyright`, pytest and 80% coverage pass.
+- [x] TypeScript Prettier, ESLint, strict `tsc`, Vitest and 80% coverage pass.
+- [x] Playwright Chromium tests pass.
+- [x] Automated Python and browser tests fail closed on live LLM access, including when a stub is accidentally omitted; a test proves the guard works.
+- [x] No evaluation, held-out or security-answer file is read during tests.
+- [x] Browser validation confirms queue, detail, timeline, instructions and sign-off behavior.
+- [x] Direct API and concurrent integration tests prove an over-limit payment is blocked until sign-off, the amount must exactly match, and only one payment is recorded.
+- [x] Tests demonstrate expired-run recovery and rejection of a stale decision without payment or overwrite.
+- [x] The final report distinguishes software correctness from unmeasured AI decision quality.
+- [x] `docs/STATUS.md` reports the implemented pilot accurately.
+- [x] Every completed phase checkbox in this plan is checked.
 
 **Specific validation commands and expected results:**
 
-- [ ] `uv sync`: success.
-- [ ] `npm install`: success.
-- [ ] `node --version`: `v24.22.3`.
-- [ ] `npm run dev`: one backend and dashboard process starts and remains healthy.
-- [ ] `npm run check`: every Python and TypeScript check, coverage threshold and Playwright test passes.
-- [ ] `git --no-pager diff --stat`: implementation changes are limited to pilot components and the related status/plan documentation.
-- [ ] Browser and API smoke checks: approve-under-limit, decline, refer, over-limit sign-off and duplicate-payment workflows behave as defined.
+- [ ] `uv sync`: not repeated in Phase 6 because no dependencies needed installation; it succeeded in Phase 1. `uv sync --check --offline` confirms the environment is current.
+- [ ] `npm install`: not repeated because no dependencies needed installation. `npm ls --depth=0` confirms the installed direct dependencies.
+- [x] `node --version`: `v24.22.3`.
+- [x] `npm run dev`: one backend and dashboard process starts and remains healthy.
+- [x] `npm run check`: every Python and TypeScript check, coverage threshold and Playwright test passes.
+- [x] `git --no-pager diff --stat`: implementation changes are limited to pilot components and the related status/plan documentation.
+- [x] Browser and API smoke checks: approve-under-limit, decline, refer, over-limit sign-off and duplicate-payment workflows behave as defined.
