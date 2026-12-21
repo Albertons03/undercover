@@ -294,27 +294,27 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [ ] Dark mode uses the configured colors, Inter and JetBrains Mono.
-- [ ] The light-mode toggle switches both ways, is keyboard accessible and maintains accessible contrast in both themes.
-- [ ] The queue shows all claims and their current states.
-- [ ] Claim detail shows claim text, documents, policy, history summary, decision and payout.
-- [ ] Waiting-for-sign-off claims show an explicit sign-off action and handler selector.
-- [ ] The dashboard labels handler selection as unauthenticated pilot simulation and shows actionable errors without claiming authenticated authorization.
-- [ ] Starting or retrying a waiting claim shows progress and the resulting decision or safe error; decided referrals cannot be restarted automatically.
-- [ ] The execution timeline is readable and updates after agent work.
-- [ ] Agent instructions are displayed read-only.
-- [ ] The layout is responsive and keyboard accessible.
-- [ ] Vitest component tests cover loading, queue, detail, theme toggle, sign-off and error states.
-- [ ] Playwright end-to-end tests cover the queue, both themes, representative claim workflow and sign-off.
-- [ ] Status indicators meet requested contrast and are paired with text or icons.
+- [x] Dark mode uses the configured colors, Inter and JetBrains Mono.
+- [x] The light-mode toggle switches both ways, is keyboard accessible and maintains accessible contrast in both themes.
+- [x] The queue shows all claims and their current states.
+- [x] Claim detail shows claim text, documents, policy, history summary, decision and payout.
+- [x] Waiting-for-sign-off claims show an explicit sign-off action and handler selector.
+- [x] The dashboard labels handler selection as unauthenticated pilot simulation and shows actionable errors without claiming authenticated authorization.
+- [x] Starting or retrying a waiting claim shows progress and the resulting decision or safe error; decided referrals cannot be restarted automatically.
+- [x] The execution timeline is readable and updates after agent work.
+- [x] Agent instructions are displayed read-only.
+- [x] The layout is responsive and keyboard accessible.
+- [x] Vitest component tests cover loading, queue, detail, theme toggle, sign-off and error states.
+- [x] Playwright end-to-end tests cover the queue, both themes, representative claim workflow and sign-off.
+- [x] Status indicators meet requested contrast and are paired with text or icons.
 
 **Specific validation commands and expected results:**
 
-- [ ] `npm run dev`: backend starts on port 8000 and dashboard starts through Vite.
-- [ ] `npm run check:ts`: Prettier, ESLint, strict TypeScript and Vitest coverage pass with at least 80% coverage.
-- [ ] `npx playwright test e2e/claims.spec.ts`: representative queue and claim tests pass.
-- [ ] Browser check at `http://localhost:5173`: dark enterprise theme is visible, the queue loads, the claim detail opens, instructions are read-only and a sign-off action appears only for the waiting-for-sign-off state.
-- [ ] Browser check at desktop and mobile widths in both themes: no clipped core controls, accessible contrast and no status-only color cues.
+- [x] `npm run dev`: backend starts on port 8000 and dashboard starts through Vite.
+- [x] `npm run check:ts`: Prettier, ESLint, strict TypeScript and Vitest coverage pass with at least 80% coverage.
+- [x] `npx playwright test claims.spec.ts`: representative queue and claim tests pass.
+- [x] Browser check at `http://localhost:5173`: dark enterprise theme is visible, the queue loads, the claim detail opens, instructions are read-only and a sign-off action appears only for the waiting-for-sign-off state.
+- [x] Browser check at desktop and mobile widths in both themes: no clipped core controls, accessible contrast and no status-only color cues.
 
 ## Phase 6: End-to-end verification and quality gate
 
