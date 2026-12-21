@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -101,13 +102,20 @@ def run(
     llm: BaseChatModel | None = None,
     *,
     run_id: str | None = None,
+    run_deadline: int | None = None,
 ) -> str:
     """Run one bounded claim decision and return its explanation."""
-    current_run: str = (
-        run_id
-        if run_id is not None
-        else _post(f"/api/claims/{claim_id}/start", {})["run_id"]
-    )
+    started_at = time.time()
+    if run_id is None:
+        started = _post(f"/api/claims/{claim_id}/start", {})
+        current_run: str = started["run_id"]
+        deadline: float = started["deadline"]
+    else:
+        if run_deadline is None:
+            raise ValueError("A reserved run requires its deadline")
+        current_run = run_id
+        deadline = run_deadline
+    deadline = min(deadline, started_at + RUN_TIMEOUT)
 
     @tool
     def read_claim() -> str:
@@ -134,6 +142,9 @@ def run(
         instructions = _read("/api/agent/instructions")
         evidence = read_claim.invoke({})
         wording = read_policy_wording.invoke({})
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise TimeoutError("Agent run timed out")
         agent = create_agent(
             llm if llm is not None else model(),
             tools=[read_claim, read_policy_wording],
@@ -161,7 +172,7 @@ def run(
                         "recursion_limit": MAX_GRAPH_STEPS,
                     },
                 ),
-                timeout=RUN_TIMEOUT,
+                timeout=max(0, deadline - time.time()),
             )
 
         result = asyncio.run(invoke())

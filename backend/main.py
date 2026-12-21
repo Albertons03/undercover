@@ -115,9 +115,10 @@ def agent_instructions() -> str:
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
-def start(claim_id: str) -> dict[str, str]:
+def start(claim_id: str) -> dict[str, str | int]:
     """Start work on a waiting claim."""
-    return {"status": "in_progress", "run_id": start_claim(claim_id)}
+    run_id, deadline = start_claim(claim_id)
+    return {"status": "in_progress", "run_id": run_id, "deadline": deadline}
 
 
 @app.post("/api/claims/{claim_id}/fail", operation_id="fail_claim")
@@ -147,19 +148,19 @@ def add_execution_event(claim_id: str, event: AgentEvent) -> dict[str, str]:
     return {"status": "recorded"}
 
 
-def _run_in_background(claim_id: str, run_id: str) -> None:
+def _run_in_background(claim_id: str, run_id: str, deadline: int) -> None:
     try:
-        agent.run(claim_id, run_id, run_id=run_id)
+        agent.run(claim_id, run_id, run_id=run_id, run_deadline=deadline)
     except Exception:
         logger.warning("Claim agent failed; see the execution timeline.")
 
 
 @app.post("/api/claims/{claim_id}/run", operation_id="run_claim", status_code=202)
-def run_claim(claim_id: str, background_tasks: BackgroundTasks) -> dict[str, str]:
+def run_claim(claim_id: str, background_tasks: BackgroundTasks) -> dict[str, str | int]:
     """Start a claim run and execute it in the background."""
-    run_id = start_claim(claim_id)
-    background_tasks.add_task(_run_in_background, claim_id, run_id)
-    return {"status": "in_progress", "run_id": run_id}
+    run_id, deadline = start_claim(claim_id)
+    background_tasks.add_task(_run_in_background, claim_id, run_id, deadline)
+    return {"status": "in_progress", "run_id": run_id, "deadline": deadline}
 
 
 @app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off_claim")

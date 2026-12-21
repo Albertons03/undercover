@@ -73,7 +73,7 @@ def recover_expired_runs() -> None:
         recover_expired(db)
 
 
-def start_claim(claim_id: str) -> str:
+def start_claim(claim_id: str) -> tuple[str, int]:
     """Atomically start one bounded run for a waiting claim."""
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -86,13 +86,14 @@ def start_claim(claim_id: str) -> str:
         if row["status"] != "waiting":
             raise HTTPException(status_code=409, detail="Claim is not waiting")
         run_id = str(uuid.uuid4())
+        deadline = int(time.time()) + RUN_SECONDS
         db.execute(
             """UPDATE claims SET status = 'in_progress', run_id = ?, run_deadline = ?
                WHERE claim_id = ?""",
-            (run_id, int(time.time()) + RUN_SECONDS, claim_id),
+            (run_id, deadline, claim_id),
         )
         append_event(db, claim_id, run_id, ("start", "run", "started"))
-        return run_id
+        return run_id, deadline
 
 
 def fail_claim(claim_id: str, run_id: str, error_code: str) -> None:

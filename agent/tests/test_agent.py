@@ -2,6 +2,8 @@ import asyncio
 import socket
 from contextlib import closing
 from itertools import repeat
+from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +18,8 @@ from backend.database import connect
 from backend.main import app
 from backend.seed import seed
 
+MODEL_STARTED = Event()
+
 
 class StubModel(GenericFakeChatModel):
     """A chat model with scripted replies."""
@@ -28,6 +32,7 @@ class SlowModel(StubModel):
     """A model that exceeds the run timeout."""
 
     async def _agenerate(self, *args, **kwargs):
+        MODEL_STARTED.set()
         await asyncio.sleep(10)
         return await super()._agenerate(*args, **kwargs)
 
@@ -162,9 +167,11 @@ def test_loop_and_timeout_fail_without_deciding(client, monkeypatch):
     with pytest.raises(GraphRecursionError):
         main.run("CLM-1001", "thread-1", StubModel(messages=replies))
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
-    monkeypatch.setattr(main, "RUN_TIMEOUT", 0.01)
+    MODEL_STARTED.clear()
+    monkeypatch.setattr(main, "RUN_TIMEOUT", 0.5)
     with pytest.raises(TimeoutError):
         main.run("CLM-1001", "thread-2", SlowModel(messages=iter([])))
+    assert MODEL_STARTED.is_set()
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
@@ -188,3 +195,20 @@ def test_missing_stub_fails_closed_and_recovers_claim(client, monkeypatch):
     with pytest.raises(RuntimeError, match="Live model calls"):
         main.run("CLM-1001", "thread-1")
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+
+
+def test_preparation_time_counts_toward_run_deadline(client, monkeypatch):
+    now = main.time.time()
+    clock = iter([now, now + 121])
+    monkeypatch.setattr(main, "time", SimpleNamespace(time=lambda: next(clock)))
+
+    def forbidden_model():
+        raise AssertionError("A model must not start after the deadline")
+
+    monkeypatch.setattr(main, "model", forbidden_model)
+    with pytest.raises(TimeoutError):
+        main.run("CLM-1001", "thread-1")
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"] == "timeout"
+    )
