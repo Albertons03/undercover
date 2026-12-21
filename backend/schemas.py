@@ -113,6 +113,9 @@ class FailureRequest(BaseModel):
         "agent_error",
         "timeout",
         "model_invocation",
+        "agent_execution",
+        "graph_tool_execution",
+        "execution_limit",
         "structured_output_validation",
         "backend_decision_submission",
     ]

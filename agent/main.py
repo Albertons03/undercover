@@ -11,15 +11,13 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain.agents.structured_output import (
-    StructuredOutputValidationError,
-    ToolStrategy,
-)
+from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
+from agent.diagnostics import FailureOrigins, failure_category, safe_error_metadata
 from backend.schemas import Decision
 
 load_dotenv(override=True)
@@ -144,7 +142,7 @@ def run(
         )
 
     failure_stage = "agent_preparation"
-    failure_code = "agent_error"
+    origins = FailureOrigins()
     try:
         instructions = _read("/api/agent/instructions")
         evidence = read_claim.invoke({})
@@ -152,13 +150,13 @@ def run(
         remaining = deadline - time.time()
         if remaining <= 0:
             raise TimeoutError("Agent run timed out")
-        failure_stage = "model_invocation"
-        failure_code = "model_invocation"
+        failure_stage = "agent_execution"
         agent = create_agent(
             llm if llm is not None else model(),
             tools=[read_claim, read_policy_wording],
             system_prompt=instructions,
             response_format=ToolStrategy(Decision, handle_errors=False),
+            middleware=[origins],
         )
 
         async def invoke() -> dict[str, Any]:
@@ -184,36 +182,31 @@ def run(
                 timeout=max(0, deadline - time.time()),
             )
 
-        try:
-            result = asyncio.run(invoke())
-        except StructuredOutputValidationError:
-            failure_stage = "structured_output_validation"
-            failure_code = "structured_output_validation"
-            raise
+        result = asyncio.run(invoke())
         failure_stage = "structured_output_validation"
-        failure_code = "structured_output_validation"
         decision = Decision.model_validate(result["structured_response"])
         failure_stage = "backend_decision_submission"
-        failure_code = "backend_decision_submission"
         _post(
             f"/api/claims/{claim_id}/decision",
             {"run_id": current_run, "decision": decision.model_dump(mode="json")},
         )
     except Exception as error:
+        failure_stage, failure_code = failure_category(error, failure_stage, origins)
+        error_type, error_chain, http_status = safe_error_metadata(error)
         logger.warning(
-            "Claim agent stage failed (stage=%s, error_type=%s, run_id=%s)",
+            "Claim agent stage failed "
+            "(stage=%s, error_type=%s, chain=%s, http_status=%s)",
             failure_stage,
-            type(error).__name__,
-            current_run,
+            error_type,
+            error_chain,
+            http_status,
         )
         try:
             _post(
                 f"/api/claims/{claim_id}/fail",
                 {
                     "run_id": current_run,
-                    "error_code": "timeout"
-                    if isinstance(error, TimeoutError)
-                    else failure_code,
+                    "error_code": failure_code,
                 },
             )
         except Exception as reset_error:

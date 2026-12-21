@@ -9,7 +9,10 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from langchain.agents.structured_output import StructuredOutputValidationError
+from langchain.agents.structured_output import (
+    MultipleStructuredOutputsError,
+    StructuredOutputValidationError,
+)
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langgraph.errors import GraphRecursionError
@@ -175,21 +178,31 @@ def test_invalid_model_output_returns_claim_to_waiting(client, caplog):
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
 
 
-def test_model_invocation_failure_logs_only_safe_metadata(client, monkeypatch, caplog):
-    class FailedAgent:
-        async def ainvoke(self, *args, **kwargs):
-            raise httpx.ConnectError("PRIVATE_PROMPT secret=never-log")
+def test_model_invocation_failure_logs_only_safe_metadata(client, caplog):
+    class FailedModel(StubModel):
+        async def _agenerate(self, *args, **kwargs):
+            request = httpx.Request("POST", "https://invalid.example/private")
+            response = httpx.Response(503, request=request)
+            try:
+                raise httpx.HTTPStatusError(
+                    "PRIVATE_RESPONSE", request=request, response=response
+                )
+            except httpx.HTTPStatusError as cause:
+                raise RuntimeError("PRIVATE_PROMPT secret=never-log") from cause
 
-    monkeypatch.setattr(main, "create_agent", lambda *args, **kwargs: FailedAgent())
     with (
         caplog.at_level(logging.WARNING, logger="agent.main"),
-        pytest.raises(httpx.ConnectError, match="PRIVATE_PROMPT"),
+        pytest.raises(RuntimeError, match="PRIVATE_PROMPT"),
     ):
-        main.run("CLM-1001", "thread-1", StubModel(messages=iter([])))
+        main.run("CLM-1001", "thread-1", FailedModel(messages=iter([])))
     assert "stage=model_invocation" in caplog.text
-    assert "error_type=ConnectError" in caplog.text
+    assert "error_type=RuntimeError" in caplog.text
+    assert "chain=RuntimeError,HTTPStatusError" in caplog.text
+    assert "http_status=503" in caplog.text
     assert "PRIVATE_PROMPT" not in caplog.text
     assert "secret=never-log" not in caplog.text
+    assert "PRIVATE_RESPONSE" not in caplog.text
+    assert "invalid.example" not in caplog.text
     assert (
         client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
         == "model_invocation"
@@ -198,6 +211,61 @@ def test_model_invocation_failure_logs_only_safe_metadata(client, monkeypatch, c
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_graph_tool_failure_after_successful_preparation(client, monkeypatch, caplog):
+    real_read = main._claim_context
+    calls = 0
+
+    def read(claim_id):
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise RuntimeError("PRIVATE_TOOL_ERROR")
+        return real_read(claim_id)
+
+    monkeypatch.setattr(main, "_claim_context", read)
+    replies = iter([call("read_claim", {}, "1")])
+    with (
+        caplog.at_level(logging.WARNING, logger="agent.main"),
+        pytest.raises(RuntimeError, match="PRIVATE_TOOL_ERROR"),
+    ):
+        main.run("CLM-1001", "thread-1", StubModel(messages=replies))
+    events = client.get("/api/claims/CLM-1001/execution").json()
+    assert [event["status"] for event in events][-2:] == [
+        "error",
+        "graph_tool_execution",
+    ]
+    assert "stage=graph_tool_execution" in caplog.text
+    assert "PRIVATE_TOOL_ERROR" not in caplog.text
+    assert "PRIVATE_TOOL_ERROR" not in str(events)
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_multiple_structured_outputs_are_classified(client, caplog):
+    payload = decision()
+    reply = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "Decision", "args": payload, "id": "1"},
+            {"name": "Decision", "args": payload, "id": "2"},
+        ],
+    )
+    with (
+        caplog.at_level(logging.WARNING, logger="agent.main"),
+        pytest.raises(MultipleStructuredOutputsError),
+    ):
+        main.run("CLM-1001", "thread-1", StubModel(messages=iter([reply])))
+    assert "stage=structured_output_validation" in caplog.text
+    assert "error_type=MultipleStructuredOutputsError" in caplog.text
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
+        == "structured_output_validation"
+    )
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
 
 
 def test_decision_submission_failure_is_classified_and_safe(client, caplog):
@@ -222,10 +290,15 @@ def test_decision_submission_failure_is_classified_and_safe(client, caplog):
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
 
 
-def test_loop_and_timeout_fail_without_deciding(client, monkeypatch):
+def test_loop_and_timeout_fail_without_deciding(client, monkeypatch, caplog):
     replies = repeat(call("read_policy_wording", {}, "loop"))
     with pytest.raises(GraphRecursionError):
         main.run("CLM-1001", "thread-1", StubModel(messages=replies))
+    assert "stage=execution_limit" in caplog.text
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
+        == "execution_limit"
+    )
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
     MODEL_STARTED.clear()
     monkeypatch.setattr(main, "RUN_TIMEOUT", 0.5)
@@ -236,6 +309,28 @@ def test_loop_and_timeout_fail_without_deciding(client, monkeypatch):
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_error_metadata_bounds_and_allowlists_exception_chains():
+    inner = ValueError("PRIVATE")
+    unknown = type("PRIVATE_EXCEPTION", (Exception,), {})("PRIVATE")
+    outer = RuntimeError("PRIVATE")
+    outer.__cause__ = unknown
+    unknown.__cause__ = inner
+    inner.__cause__ = outer
+    assert main.safe_error_metadata(outer) == (
+        "RuntimeError",
+        "RuntimeError,OtherError,ValueError",
+        None,
+    )
+    chain = [RuntimeError("PRIVATE") for _ in range(6)]
+    for current, cause in zip(chain, chain[1:], strict=False):
+        current.__cause__ = cause
+    assert main.safe_error_metadata(chain[0]) == (
+        "RuntimeError",
+        "RuntimeError,RuntimeError,RuntimeError,RuntimeError",
+        None,
+    )
 
 
 def test_model_name_and_live_network_guard(monkeypatch):
