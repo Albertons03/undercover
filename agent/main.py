@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -10,7 +11,10 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
-from langchain.agents.structured_output import ToolStrategy
+from langchain.agents.structured_output import (
+    StructuredOutputValidationError,
+    ToolStrategy,
+)
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
@@ -25,6 +29,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
 RUN_TIMEOUT = 120
 MAX_GRAPH_STEPS = 20
+logger = logging.getLogger(__name__)
 
 
 def backend() -> httpx.Client:
@@ -138,6 +143,8 @@ def run(
             )
         )
 
+    failure_stage = "agent_preparation"
+    failure_code = "agent_error"
     try:
         instructions = _read("/api/agent/instructions")
         evidence = read_claim.invoke({})
@@ -145,6 +152,8 @@ def run(
         remaining = deadline - time.time()
         if remaining <= 0:
             raise TimeoutError("Agent run timed out")
+        failure_stage = "model_invocation"
+        failure_code = "model_invocation"
         agent = create_agent(
             llm if llm is not None else model(),
             tools=[read_claim, read_policy_wording],
@@ -175,13 +184,28 @@ def run(
                 timeout=max(0, deadline - time.time()),
             )
 
-        result = asyncio.run(invoke())
+        try:
+            result = asyncio.run(invoke())
+        except StructuredOutputValidationError:
+            failure_stage = "structured_output_validation"
+            failure_code = "structured_output_validation"
+            raise
+        failure_stage = "structured_output_validation"
+        failure_code = "structured_output_validation"
         decision = Decision.model_validate(result["structured_response"])
+        failure_stage = "backend_decision_submission"
+        failure_code = "backend_decision_submission"
         _post(
             f"/api/claims/{claim_id}/decision",
             {"run_id": current_run, "decision": decision.model_dump(mode="json")},
         )
     except Exception as error:
+        logger.warning(
+            "Claim agent stage failed (stage=%s, error_type=%s, run_id=%s)",
+            failure_stage,
+            type(error).__name__,
+            current_run,
+        )
         try:
             _post(
                 f"/api/claims/{claim_id}/fail",
@@ -189,7 +213,7 @@ def run(
                     "run_id": current_run,
                     "error_code": "timeout"
                     if isinstance(error, TimeoutError)
-                    else "agent_error",
+                    else failure_code,
                 },
             )
         except Exception as reset_error:

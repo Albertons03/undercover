@@ -178,9 +178,11 @@ def test_background_failure_reports_only_safe_metadata(client, monkeypatch, capl
     assert client.post("/api/claims/CLM-1001/run").status_code == 202
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
     events = client.get("/api/claims/CLM-1001/execution").json()
-    assert events[-1]["status"] == "agent_error"
+    assert events[-1]["status"] == "structured_output_validation"
     assert marker not in str(events)
     assert marker not in caplog.text
+    assert "stage=structured_output_validation" in caplog.text
+    assert "error_type=StructuredOutputValidationError" in caplog.text
 
 
 def test_expired_failure_recovers_only_its_own_run(client):

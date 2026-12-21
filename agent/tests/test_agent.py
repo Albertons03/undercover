@@ -1,10 +1,12 @@
 import asyncio
+import logging
 import socket
 from contextlib import closing
 from itertools import repeat
 from threading import Event
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from langchain.agents.structured_output import StructuredOutputValidationError
@@ -153,12 +155,70 @@ def test_unregistered_tool_and_untrusted_claim_cannot_sign_off(client, monkeypat
         assert db.execute("SELECT outcome FROM decisions").fetchone()[0] == "refer"
 
 
-def test_invalid_model_output_returns_claim_to_waiting(client):
-    replies = iter([call("Decision", {"outcome": "approve"}, "1")])
-    with pytest.raises(StructuredOutputValidationError):
+def test_invalid_model_output_returns_claim_to_waiting(client, caplog):
+    invalid_output = {"outcome": "approve", "reason": "PRIVATE_MODEL_OUTPUT"}
+    replies = iter([call("Decision", invalid_output, "1")])
+    with (
+        caplog.at_level(logging.WARNING, logger="agent.main"),
+        pytest.raises(StructuredOutputValidationError),
+    ):
         main.run("CLM-1001", "thread-1", StubModel(messages=replies))
+    assert "stage=structured_output_validation" in caplog.text
+    assert "error_type=StructuredOutputValidationError" in caplog.text
+    assert "PRIVATE_MODEL_OUTPUT" not in caplog.text
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    events = client.get("/api/claims/CLM-1001/execution").json()
+    assert events[-1]["status"] == "structured_output_validation"
+    assert "PRIVATE_MODEL_OUTPUT" not in str(events)
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_model_invocation_failure_logs_only_safe_metadata(client, monkeypatch, caplog):
+    class FailedAgent:
+        async def ainvoke(self, *args, **kwargs):
+            raise httpx.ConnectError("PRIVATE_PROMPT secret=never-log")
+
+    monkeypatch.setattr(main, "create_agent", lambda *args, **kwargs: FailedAgent())
+    with (
+        caplog.at_level(logging.WARNING, logger="agent.main"),
+        pytest.raises(httpx.ConnectError, match="PRIVATE_PROMPT"),
+    ):
+        main.run("CLM-1001", "thread-1", StubModel(messages=iter([])))
+    assert "stage=model_invocation" in caplog.text
+    assert "error_type=ConnectError" in caplog.text
+    assert "PRIVATE_PROMPT" not in caplog.text
+    assert "secret=never-log" not in caplog.text
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
+        == "model_invocation"
+    )
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
     with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_decision_submission_failure_is_classified_and_safe(client, caplog):
+    invalid_section = decision()
+    invalid_section["policy_sections"] = ["99"]
+    replies = iter([call("Decision", invalid_section, "1")])
+    with (
+        caplog.at_level(logging.WARNING, logger="agent.main"),
+        pytest.raises(Exception, match="422"),
+    ):
+        main.run("CLM-1001", "thread-1", StubModel(messages=replies))
+    assert "stage=backend_decision_submission" in caplog.text
+    assert "error_type=HTTPStatusError" in caplog.text
+    assert "Unknown policy section" not in caplog.text
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
+        == "backend_decision_submission"
+    )
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
 
 

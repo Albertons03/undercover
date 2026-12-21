@@ -219,6 +219,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 - On backend restart or before a new start, recover expired `in_progress` runs in a transaction: mark the run failed, return the undecided claim to `waiting` and invalidate its run id. No automatic retry is required.
 - Require the current run id on decision and event writes; atomically reject stale, expired or superseded runs so delayed results cannot overwrite a newer decision or trigger payment.
 - Add clear backend error responses for model unavailable, malformed output and tool failures.
+- Log sanitized stage and exception-type metadata for model invocation, structured-output validation and decision submission failures; never log exception messages or model content.
 - Prevent stale or repeated runs from overriding a decided or already-recorded claim.
 
 **Expected components and files:**
@@ -245,6 +246,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 - [x] The instructions endpoint returns read-only text and exposes no file or write operation.
 - [x] A second run cannot override a decided claim, including a referral.
 - [x] A malformed model response, tool failure, iteration limit or timeout before decision commit records a sanitized error and returns an undecided claim to `waiting` without payment; a committed decision is never rolled back by a later reporting error.
+- [x] Model invocation, structured-output validation and backend decision submission failures are separately classified in sanitized logs and execution events, without logging exception messages, prompts, model output, secrets or customer data.
 - [x] Tests simulate an expired run and restart recovery, then submit its late decision after a new run starts; the stale write is rejected and cannot pay or overwrite the new run.
 - [x] Concurrent start requests admit only one active run; subsequent failed or completed runs leave no claim stuck in progress.
 - [x] API unit and integration tests cover success, model failure, tool failure, timeout, restart recovery and stale-run prevention.
@@ -255,6 +257,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 - [x] `uv run pytest backend/tests/test_observability.py agent/tests/test_agent.py -q`: all tests pass.
 - [x] Stub agent run: timeline has a sequence of start, tool, decision and complete events.
 - [x] Stub agent with malformed output: timeline ends in error and claim state is not decided or paid.
+- [x] Fake model invocation, malformed structured output and backend decision rejection tests verify distinct safe failure codes, retryable claim state, no decision/payment, and absence of sensitive markers from logs/events.
 - [x] `GET http://localhost:8000/api/claims/CLM-1001/execution`: HTTP 200 and ordered events.
 - [x] `GET http://localhost:8000/api/agent/instructions`: HTTP 200 and read-only instructional text.
 
@@ -350,7 +353,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [x] `npm run check` passes end to end.
+- [ ] `npm run check` passes end to end. The latest run passed Python and TypeScript checks but Playwright could not start because port 8000 remained occupied by the manual backend.
 - [x] Python `ruff` formatting and lint, `pyright`, pytest and 80% coverage pass.
 - [x] TypeScript Prettier, ESLint, strict `tsc`, Vitest and 80% coverage pass.
 - [x] Playwright Chromium tests pass.
