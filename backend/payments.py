@@ -8,6 +8,7 @@ from contextlib import closing
 from fastapi import HTTPException
 
 from backend.database import connect
+from backend.runs import append_event, require_current_run
 from backend.schemas import Decision
 
 
@@ -48,23 +49,11 @@ def _pay(db: sqlite3.Connection, claim_id: str, amount_cents: int) -> None:
     db.execute("UPDATE claims SET status = 'decided' WHERE claim_id = ?", (claim_id,))
 
 
-def start_claim(claim_id: str) -> None:
-    """Move a waiting claim into progress."""
-    with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        if _claim(db, claim_id)["status"] != "waiting":
-            raise HTTPException(status_code=409, detail="Claim is not waiting")
-        db.execute(
-            "UPDATE claims SET status = 'in_progress' WHERE claim_id = ?", (claim_id,)
-        )
-
-
-def record_decision(claim_id: str, decision: Decision) -> None:
+def record_decision(claim_id: str, run_id: str, decision: Decision) -> None:
     """Record a decision and automatically pay eligible approvals."""
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        if _claim(db, claim_id)["status"] != "in_progress":
-            raise HTTPException(status_code=409, detail="Claim is not in progress")
+        require_current_run(db, claim_id, run_id)
         wording = json.loads(
             db.execute(
                 "SELECT data FROM settings WHERE name = 'policy_wording'"
@@ -94,16 +83,11 @@ def record_decision(claim_id: str, decision: Decision) -> None:
             )
         else:
             _pay(db, claim_id, decision.payout_cents)
-
-
-def fail_claim(claim_id: str) -> None:
-    """Return an undecided failed claim to the waiting queue."""
-    with closing(connect()) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        if _claim(db, claim_id)["status"] != "in_progress":
-            raise HTTPException(status_code=409, detail="Claim is not in progress")
+        append_event(db, claim_id, run_id, ("decision", "decision", decision.outcome))
+        append_event(db, claim_id, run_id, ("complete", "run", "ok"))
         db.execute(
-            "UPDATE claims SET status = 'waiting' WHERE claim_id = ?", (claim_id,)
+            "UPDATE claims SET run_id = NULL, run_deadline = NULL WHERE claim_id = ?",
+            (claim_id,),
         )
 
 

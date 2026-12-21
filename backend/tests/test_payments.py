@@ -11,9 +11,10 @@ from backend.database import connect
 
 
 def prepare(client, decision, amount):
-    assert client.post("/api/claims/CLM-1001/start").status_code == 200
+    run_id = client.post("/api/claims/CLM-1001/start").json()["run_id"]
     response = client.post(
-        "/api/claims/CLM-1001/decision", json=decision("approve", amount)
+        "/api/claims/CLM-1001/decision",
+        json={"run_id": run_id, "decision": decision("approve", amount)},
     )
     assert response.status_code == 200
 

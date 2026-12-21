@@ -40,6 +40,8 @@ CREATE TABLE claims (
     policy_id TEXT NOT NULL REFERENCES policies(policy_id),
     customer_id TEXT NOT NULL REFERENCES customers(customer_id),
     status TEXT NOT NULL,
+    run_id TEXT,
+    run_deadline INTEGER,
     data TEXT NOT NULL
 );
 CREATE TABLE decisions (
@@ -57,7 +59,11 @@ CREATE TABLE payments (
 CREATE TABLE events (
     event_id INTEGER PRIMARY KEY,
     claim_id TEXT NOT NULL REFERENCES claims(claim_id),
-    data TEXT NOT NULL
+    run_id TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    status TEXT NOT NULL
 );
 """
 
@@ -142,7 +148,9 @@ def seed() -> None:
             for claim in claims:
                 claim["status"] = "waiting"
                 db.execute(
-                    "INSERT INTO claims VALUES (?, ?, ?, ?, ?)",
+                    """INSERT INTO claims
+                       (claim_id, policy_id, customer_id, status, data)
+                       VALUES (?, ?, ?, ?, ?)""",
                     (
                         claim["claim_id"],
                         claim["policy_id"],

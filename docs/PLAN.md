@@ -240,23 +240,23 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 **Success criteria:**
 
-- [ ] A running stub agent produces ordered events for start, backend tool calls, decision and completion.
-- [ ] The execution timeline contains no API keys, customer addresses, evaluation answers or raw secrets.
-- [ ] The instructions endpoint returns read-only text and exposes no file or write operation.
-- [ ] A second run cannot override a decided claim, including a referral.
-- [ ] A malformed model response, tool failure, iteration limit or timeout before decision commit records a sanitized error and returns an undecided claim to `waiting` without payment; a committed decision is never rolled back by a later reporting error.
-- [ ] Tests simulate an expired run and restart recovery, then submit its late decision after a new run starts; the stale write is rejected and cannot pay or overwrite the new run.
-- [ ] Concurrent start requests admit only one active run; subsequent failed or completed runs leave no claim stuck in progress.
-- [ ] API unit and integration tests cover success, model failure, tool failure, timeout, restart recovery and stale-run prevention.
-- [ ] Execution events remain visible after a successful or failed run.
+- [x] A running stub agent produces ordered events for start, backend tool calls, decision and completion.
+- [x] The execution timeline contains no API keys, customer addresses, evaluation answers or raw secrets.
+- [x] The instructions endpoint returns read-only text and exposes no file or write operation.
+- [x] A second run cannot override a decided claim, including a referral.
+- [x] A malformed model response, tool failure, iteration limit or timeout before decision commit records a sanitized error and returns an undecided claim to `waiting` without payment; a committed decision is never rolled back by a later reporting error.
+- [x] Tests simulate an expired run and restart recovery, then submit its late decision after a new run starts; the stale write is rejected and cannot pay or overwrite the new run.
+- [x] Concurrent start requests admit only one active run; subsequent failed or completed runs leave no claim stuck in progress.
+- [x] API unit and integration tests cover success, model failure, tool failure, timeout, restart recovery and stale-run prevention.
+- [x] Execution events remain visible after a successful or failed run.
 
 **Specific validation commands and expected results:**
 
-- [ ] `uv run pytest backend/tests/test_observability.py agent/tests/test_agent.py -q`: all tests pass.
-- [ ] Stub agent run: timeline has a sequence of start, tool, decision and complete events.
-- [ ] Stub agent with malformed output: timeline ends in error and claim state is not decided or paid.
-- [ ] `curl.exe http://localhost:8000/api/claims/CLM-1001/execution`: HTTP 200 and ordered events.
-- [ ] `curl.exe http://localhost:8000/api/agent/instructions`: HTTP 200 and read-only instructional text.
+- [x] `uv run pytest backend/tests/test_observability.py agent/tests/test_agent.py -q`: all tests pass.
+- [x] Stub agent run: timeline has a sequence of start, tool, decision and complete events.
+- [x] Stub agent with malformed output: timeline ends in error and claim state is not decided or paid.
+- [x] `GET http://localhost:8000/api/claims/CLM-1001/execution`: HTTP 200 and ordered events.
+- [x] `GET http://localhost:8000/api/agent/instructions`: HTTP 200 and read-only instructional text.
 
 ## Phase 5: Handler dashboard
 

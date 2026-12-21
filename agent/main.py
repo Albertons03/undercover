@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -50,10 +51,26 @@ def _read(path: str) -> Any:
         return response.json()
 
 
-def _post(path: str, data: dict[str, Any]) -> None:
+def _post(path: str, data: dict[str, Any]) -> dict[str, Any]:
     with backend() as client:
         response = client.post(path, json=data)
         response.raise_for_status()
+        return response.json()
+
+
+def _observed_read(
+    claim_id: str, run_id: str, operation: str, read: Callable[[], Any]
+) -> Any:
+    event_path = f"/api/claims/{claim_id}/execution"
+    event = {"run_id": run_id, "operation": operation}
+    _post(event_path, {**event, "kind": "tool_start", "status": "started"})
+    try:
+        result = read()
+    except Exception:
+        _post(event_path, {**event, "kind": "tool_result", "status": "error"})
+        raise
+    _post(event_path, {**event, "kind": "tool_result", "status": "ok"})
+    return result
 
 
 def _claim_context(claim_id: str) -> dict[str, Any]:
@@ -78,24 +95,45 @@ def _claim_context(claim_id: str) -> dict[str, Any]:
     }
 
 
-def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
+def run(
+    claim_id: str,
+    thread_id: str,
+    llm: BaseChatModel | None = None,
+    *,
+    run_id: str | None = None,
+) -> str:
     """Run one bounded claim decision and return its explanation."""
+    current_run: str = (
+        run_id
+        if run_id is not None
+        else _post(f"/api/claims/{claim_id}/start", {})["run_id"]
+    )
 
     @tool
     def read_claim() -> str:
         """Read the claim, its policy and its customer's claim history."""
-        return json.dumps(_claim_context(claim_id))
+        return json.dumps(
+            _observed_read(
+                claim_id, current_run, "read_claim", lambda: _claim_context(claim_id)
+            )
+        )
 
     @tool
     def read_policy_wording() -> str:
         """Read the UnderCover policy wording."""
-        return str(_read("/api/policy-wording"))
+        return str(
+            _observed_read(
+                claim_id,
+                current_run,
+                "read_policy_wording",
+                lambda: _read("/api/policy-wording"),
+            )
+        )
 
-    _post(f"/api/claims/{claim_id}/start", {})
     try:
         instructions = _read("/api/agent/instructions")
-        evidence = json.dumps(_claim_context(claim_id))
-        wording = _read("/api/policy-wording")
+        evidence = read_claim.invoke({})
+        wording = read_policy_wording.invoke({})
         agent = create_agent(
             llm if llm is not None else model(),
             tools=[read_claim, read_policy_wording],
@@ -128,11 +166,22 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
 
         result = asyncio.run(invoke())
         decision = Decision.model_validate(result["structured_response"])
-        _post(f"/api/claims/{claim_id}/decision", decision.model_dump(mode="json"))
-    except Exception:
+        _post(
+            f"/api/claims/{claim_id}/decision",
+            {"run_id": current_run, "decision": decision.model_dump(mode="json")},
+        )
+    except Exception as error:
         try:
-            _post(f"/api/claims/{claim_id}/fail", {})
-        except httpx.HTTPError as reset_error:
+            _post(
+                f"/api/claims/{claim_id}/fail",
+                {
+                    "run_id": current_run,
+                    "error_code": "timeout"
+                    if isinstance(error, TimeoutError)
+                    else "agent_error",
+                },
+            )
+        except Exception as reset_error:
             raise RuntimeError(
                 "Agent failed and recovery could not be confirmed"
             ) from (reset_error)

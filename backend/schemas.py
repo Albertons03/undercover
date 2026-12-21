@@ -92,3 +92,39 @@ class SignOffRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     handler_id: str = Field(min_length=1)
+
+
+class DecisionRequest(BaseModel):
+    """A claim decision associated with its current run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(min_length=1)
+    decision: Decision
+
+
+class FailureRequest(BaseModel):
+    """A safe failure code associated with the current run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(min_length=1)
+    error_code: Literal["agent_error", "timeout"]
+
+
+class AgentEvent(BaseModel):
+    """A sanitized event for an allowlisted agent tool."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(min_length=1)
+    kind: Literal["tool_start", "tool_result"]
+    operation: Literal["read_claim", "read_policy_wording"]
+    status: Literal["started", "ok", "error"]
+
+    @model_validator(mode="after")
+    def check_status(self) -> Self:
+        """Check that the event status matches its kind."""
+        if (self.kind == "tool_start") != (self.status == "started"):
+            raise ValueError("Invalid tool event status")
+        return self
