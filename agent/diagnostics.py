@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from typing import Any
+from uuid import UUID
 
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -17,6 +18,7 @@ from langgraph.types import Command
 
 MIN_HTTP_STATUS = 100
 MAX_HTTP_STATUS = 599
+RUN_UUID_VERSION = 4
 SAFE_EXCEPTION_NAMES = frozenset(
     {
         "APIConnectionError",
@@ -45,6 +47,17 @@ SAFE_EXCEPTION_NAMES = frozenset(
         "ValueError",
     }
 )
+
+
+def safe_run_id(value: str) -> str:
+    """Return only a canonical generated run ID."""
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        return "unavailable"
+    if parsed.version != RUN_UUID_VERSION or str(parsed) != value:
+        return "unavailable"
+    return value
 
 
 class FailureOrigins(AgentMiddleware[AgentState[Any], Any, Any]):

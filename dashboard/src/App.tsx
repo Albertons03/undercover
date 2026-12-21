@@ -38,6 +38,7 @@ function useDashboard() {
     const controller = new AbortController();
     let active = true;
     let timer: number | undefined;
+    let retries = 0;
 
     async function refresh() {
       try {
@@ -58,6 +59,7 @@ function useDashboard() {
           selected,
         ]);
         if (!active) return;
+        retries = 0;
         setClaims(queue);
         setLoadError(null);
         if (selectedData) {
@@ -73,7 +75,18 @@ function useDashboard() {
           }, 2000);
         }
       } catch {
-        if (active) setLoadError("Unable to load claims. Please try again.");
+        if (active) {
+          setLoadError("Unable to load claims. Please try again.");
+          if (retries < 3) {
+            retries += 1;
+            timer = window.setTimeout(
+              () => {
+                void refresh();
+              },
+              1000 * 2 ** (retries - 1),
+            );
+          }
+        }
       }
     }
 

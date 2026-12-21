@@ -11,6 +11,14 @@ from backend.database import connect
 
 
 def prepare(client, decision, amount):
+    with closing(connect()) as db, db:
+        db.execute(
+            """UPDATE claims SET data = json_set(
+                data, '$.items[0].amount_cents', ?,
+                '$.amount_claimed_cents', ?
+            ) WHERE claim_id = ?""",
+            (max(24500, amount), max(24500, amount) + 17500, "CLM-1001"),
+        )
     run_id = client.post("/api/claims/CLM-1001/start").json()["run_id"]
     response = client.post(
         "/api/claims/CLM-1001/decision",

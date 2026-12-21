@@ -43,10 +43,26 @@ test("over-limit approval requires handler sign-off", async ({
   page,
   request,
 }) => {
+  const claimResponse = await request.get("/api/claims/CLM-1002");
+  expect(claimResponse.ok()).toBeTruthy();
+  const detail = (await claimResponse.json()) as {
+    claim: { items: { description: string; amount_cents: number }[] };
+  };
   const start = await request.post("/api/claims/CLM-1002/start");
   expect(start.ok()).toBeTruthy();
   const { run_id: runId } = (await start.json()) as { run_id: string };
   const amount = 100001;
+  let remaining = amount;
+  const items = detail.claim.items.map((item) => {
+    const eligible = Math.min(item.amount_cents, remaining);
+    remaining -= eligible;
+    return {
+      description: item.description,
+      claimed_cents: item.amount_cents,
+      eligible_cents: eligible,
+    };
+  });
+  expect(remaining).toBe(0);
   const response = await request.post("/api/claims/CLM-1002/decision", {
     data: {
       run_id: runId,
@@ -54,13 +70,7 @@ test("over-limit approval requires handler sign-off", async ({
         outcome: "approve",
         payout_cents: amount,
         calculation: {
-          items: [
-            {
-              description: "Expense",
-              claimed_cents: amount,
-              eligible_cents: amount,
-            },
-          ],
+          items,
           offset_cents: 0,
           deductible_cents: 0,
           benefit_cap_cents: amount,

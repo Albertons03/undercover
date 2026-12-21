@@ -17,7 +17,12 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
-from agent.diagnostics import FailureOrigins, failure_category, safe_error_metadata
+from agent.diagnostics import (
+    FailureOrigins,
+    failure_category,
+    safe_error_metadata,
+    safe_run_id,
+)
 from backend.schemas import Decision
 
 load_dotenv(override=True)
@@ -195,7 +200,8 @@ def run(
         error_type, error_chain, http_status = safe_error_metadata(error)
         logger.warning(
             "Claim agent stage failed "
-            "(stage=%s, error_type=%s, chain=%s, http_status=%s)",
+            "(run_id=%s, stage=%s, error_type=%s, chain=%s, http_status=%s)",
+            safe_run_id(current_run),
             failure_stage,
             error_type,
             error_chain,

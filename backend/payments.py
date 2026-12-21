@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from collections import Counter
 from contextlib import closing
 
 from fastapi import HTTPException
@@ -49,11 +50,34 @@ def _pay(db: sqlite3.Connection, claim_id: str, amount_cents: int) -> None:
     db.execute("UPDATE claims SET status = 'decided' WHERE claim_id = ?", (claim_id,))
 
 
+def _validate_claim_items(
+    db: sqlite3.Connection, claim_id: str, decision: Decision
+) -> None:
+    if decision.calculation is None:
+        return
+    row = db.execute(
+        "SELECT data FROM claims WHERE claim_id = ?", (claim_id,)
+    ).fetchone()
+    claim = json.loads(row["data"])
+    available = Counter(
+        (item["description"].strip().casefold(), item["amount_cents"])
+        for item in claim["items"]
+    )
+    for item in decision.calculation.items:
+        key = (item.description.strip().casefold(), item.claimed_cents)
+        if available[key] == 0:
+            raise HTTPException(
+                status_code=422, detail="Calculation does not match claim items"
+            )
+        available[key] -= 1
+
+
 def record_decision(claim_id: str, run_id: str, decision: Decision) -> None:
     """Record a decision and automatically pay eligible approvals."""
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         require_current_run(db, claim_id, run_id)
+        _validate_claim_items(db, claim_id, decision)
         wording = json.loads(
             db.execute(
                 "SELECT data FROM settings WHERE name = 'policy_wording'"

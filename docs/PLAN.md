@@ -163,7 +163,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 - Pass low reasoning effort with the default model, unless `MODEL_NAME` overrides it.
 - Build model context from allowlisted fields, stripping unnecessary contact details and secrets while preserving claim evidence needed for decisions.
 - Bound each run to at most 20 agent iterations and 120 seconds; handle failure safely in this phase and add persistent restart and stale-run recovery in Phase 4.
-- Before introducing agent tests, inject fake models and install the fail-closed provider-network guard described in Phase 6, including for any test-launched backend.
+- Before introducing agent tests, inject fake models and install the scoped provider-network guards described in Phase 6, including for any test-launched backend.
 
 **Expected components and files:**
 
@@ -328,7 +328,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 
 - Run the backend, agent, dashboard and Playwright tests together.
 - Seed known pilot data and stub all LLM calls.
-- Ensure every Python and Playwright test process, including the separately launched backend, injects a fake model at the model-construction boundary and blocks outbound provider requests; a missing stub or attempted live LLM call fails the test rather than falling back to a real model. Test the guard itself.
+- Inject fake models in agent tests and the separately launched browser backend. Use scoped Python and Node network guards and a deny-only browser proxy, and test that common non-test network requests are blocked. These application-level guards are not an OS-enforced network boundary.
 - Verify representative approve, decline, refer and sign-off workflows.
 - Continue updating `docs/STATUS.md` and ticking verified criteria after each phase, then commit that phase locally as required by `docs/PROCESS.md`.
 - Resolve any failures without reducing coverage or disabling checks.
@@ -358,7 +358,7 @@ After explicit approval, implement phases in order. For each phase, build with t
 - [x] Python `ruff` formatting and lint, `pyright`, pytest and 80% coverage pass.
 - [x] TypeScript Prettier, ESLint, strict `tsc`, Vitest and 80% coverage pass.
 - [x] Playwright Chromium tests pass.
-- [x] Automated Python and browser tests fail closed on live LLM access, including when a stub is accidentally omitted; a test proves the guard works.
+- [x] Python tests reject an omitted model stub, while scoped Node and browser guards block the tested non-test network requests. These guards do not isolate arbitrary native code or subprocesses.
 - [x] No evaluation, held-out or security-answer file is read during tests.
 - [x] Browser validation confirms queue, detail, timeline, instructions and sign-off behavior.
 - [x] Direct API and concurrent integration tests prove an over-limit payment is blocked until sign-off, the amount must exactly match, and only one payment is recorded.
@@ -376,3 +376,13 @@ After explicit approval, implement phases in order. For each phase, build with t
 - [x] `npm run check`: every Python and TypeScript check, coverage threshold and Playwright test passes.
 - [x] `git --no-pager diff --stat`: implementation changes are limited to pilot components and the related status/plan documentation.
 - [x] Browser and API smoke checks: approve-under-limit, decline, refer, over-limit sign-off and duplicate-payment workflows behave as defined.
+
+## Final hardening
+
+- [x] Validate each approved calculation item against a distinct persisted claim item and its full claimed amount before recording a decision or simulated payment. Reject invented, duplicated and inflated items; preserve legitimate repeated source items.
+- [x] Verify that an agent submission with an ungrounded calculation fails safely, returns the claim to waiting and records no decision or payment.
+- [x] Add scoped Node and browser network controls, allow required local test traffic and verify denied requests against a separate local test server. Per the approved limitation, these controls are not OS-enforced isolation and cannot contain arbitrary native code or subprocesses.
+- [x] Retry transient dashboard polling failures up to three times with bounded backoff, then leave manual retry available.
+- [x] Include the validated opaque run UUID in sanitized diagnostic logs without customer content or raw errors.
+- [x] Review the previously approved brand and Node version documentation changes.
+- [x] `npm run check`: Python, TypeScript, coverage and browser checks pass with isolated test data.

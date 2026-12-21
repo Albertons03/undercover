@@ -63,10 +63,20 @@ def decision(outcome="refer", payout=0):
         calculation = {
             "items": [
                 {
-                    "description": "Covered expense",
-                    "claimed_cents": payout,
-                    "eligible_cents": payout,
-                }
+                    "description": "Airport hotel, one night",
+                    "claimed_cents": 24500,
+                    "eligible_cents": 24500,
+                },
+                {
+                    "description": "Dinner and breakfast",
+                    "claimed_cents": 9500,
+                    "eligible_cents": 9500,
+                },
+                {
+                    "description": "Taxis between the airport and the hotel",
+                    "claimed_cents": 8000,
+                    "eligible_cents": 8000,
+                },
             ],
             "offset_cents": 0,
             "deductible_cents": 0,
@@ -203,10 +213,11 @@ def test_model_invocation_failure_logs_only_safe_metadata(client, caplog):
     assert "secret=never-log" not in caplog.text
     assert "PRIVATE_RESPONSE" not in caplog.text
     assert "invalid.example" not in caplog.text
-    assert (
-        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
-        == "model_invocation"
-    )
+    event = client.get("/api/claims/CLM-1001/execution").json()[-1]
+    assert event["status"] == "model_invocation"
+    assert f"run_id={event['run_id']}" in caplog.text
+    assert main.safe_run_id("PRIVATE\nsecret=never-log") == "unavailable"
+    assert main.safe_run_id("00000000-0000-0000-0000-000000000000") == "unavailable"
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
@@ -285,6 +296,22 @@ def test_decision_submission_failure_is_classified_and_safe(client, caplog):
         == "backend_decision_submission"
     )
     assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    with closing(connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0
+
+
+def test_ungrounded_approval_recovers_without_paying(client, monkeypatch):
+    payload = decision("approve", 42000)
+    payload["calculation"]["items"][0]["claimed_cents"] += 1
+    replies = iter([call("Decision", payload, "1")])
+    monkeypatch.setattr(main, "model", lambda: StubModel(messages=replies))
+    assert client.post("/api/claims/CLM-1001/run").status_code == 202
+    assert client.get("/api/claims/CLM-1001").json()["claim"]["status"] == "waiting"
+    assert (
+        client.get("/api/claims/CLM-1001/execution").json()[-1]["status"]
+        == "backend_decision_submission"
+    )
     with closing(connect()) as db:
         assert db.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 0

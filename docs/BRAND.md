@@ -1,37 +1,60 @@
 # Brand
 
-## Fonts
+UnderCover is a modern enterprise claims platform for travel insurance handlers.
 
-From Google Fonts:
+## Typography
 
-- **Headings and body**: Instrument Sans
-- **Accent (a tagline or a quote)**: Instrument Serif
-- **Code, numbers and identifiers**: JetBrains Mono
+- **Primary font**: Inter
+- **Monospace font**: JetBrains Mono
+- Use a clear type scale with consistent heading, body and data styles.
+- Use JetBrains Mono for code, numbers and identifiers when those elements need visual distinction.
+
+## Theme
+
+Dark mode is the default. Light mode is optional and must preserve the same visual hierarchy and accessible contrast.
+
+### Dark mode
+
+- **Primary background**: `#0F172A`
+- **Surface and cards**: `#1E293B`
+- **Ink**: `#F8FAFC`
+- **Muted text**: `#CBD5E1`
+- **Border**: `#334155`
+
+### Light mode
+
+- **Primary background**: `#F8FAFC`
+- **Surface and cards**: `#FFFFFF`
+- **Ink**: `#0F172A`
+- **Muted text**: `#475569`
+- **Border**: `#CBD5E1`
 
 ## Colors
 
-- **Primary**: Sea Green `#06D6A0`, Midnight text
-- **Secondary**: Marigold `#FFC145`, Midnight text
-- **Tertiary**: Coral `#F78C6B`, Midnight text
-- **Information**: Cerulean `#118AB2`, white text
-- **Highlight or alert**: Raspberry `#EF476F`, white text
-- **Ink on light backgrounds**: Midnight `#073B4C`
-- **Ink on dark backgrounds**: Sea Mist `#CDD8DB`
+- **Primary accent**: Teal `#14B8A6`
+- **Secondary accent**: Sky `#38BDF8`
+- **Success**: `#22C55E`
+- **Warning**: `#F59E0B`
+- **Error**: `#EF4444`
 
-Use Sea Green, Marigold and Coral when three things sit side by side, such as a claim's states or chart series. Add Cerulean fourth and Raspberry fifth.
+Use primary and secondary accents for actions, links and focused states. Reserve success, warning and error for their status meanings. Pair color status indicators with text or icons so meaning is not conveyed by color alone.
 
-## Surfaces
+## Enterprise dashboard
 
-- **Light mode**: page background `#F0F4F5`, white panels and cards
-- **Dark mode**: page background `#04232E`, black panels and cards
-
-Panels are rounded with no outline. Sea Green and Marigold are too bright for small text, so darken them for headings and body text on light backgrounds and lighten them on dark ones.
+- Use clean, rounded panels and cards on the surface color.
+- Maintain consistent spacing, alignment and visual hierarchy across the queue, claim detail, decisions and activity views.
+- Keep status indicators compact and legible.
+- Favor a readable density for handlers, with clear emphasis on the claim status, payout, decision and policy rationale.
+- Make layouts responsive across desktop, tablet and mobile widths.
+- Provide visible keyboard focus, appropriate labels and accessible contrast in both themes.
 
 ## Avoid
 
-- Borders on one edge of a panel, and thin lines across the top of the page
+- Borders on one edge of a panel
+- Thin lines across the top of the page
 - Heavy use of gradient fills
+- Decorative or unclear status colors
 
 ## Tone
 
-Plain business English in US spelling. Short labels, no jargon and no exclamation marks. Money is in US dollars, such as $1,250.00.
+Plain business English in US spelling. Short labels, no jargon and no exclamation marks. Preserve the UnderCover name and travel insurance claims terminology. Money is in US dollars, such as $1,250.00.

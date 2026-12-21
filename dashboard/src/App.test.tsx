@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -86,6 +87,7 @@ function setup(status: ClaimStatus = "waiting", events: ExecutionEvent[] = []) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -196,4 +198,47 @@ it("reports loading failures and retries", async () => {
     await screen.findByText(/Unable to load policy wording/),
   ).toBeDefined();
   expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2);
+});
+
+it("recovers polling after a transient failure and stops after completion", async () => {
+  vi.useFakeTimers();
+  const { claim, fetchMock } = setup("in_progress");
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("button", { name: "View CLM-1" })).toBeDefined();
+  fetchMock.mockRejectedValueOnce(new Error("offline"));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  expect(screen.getByText(/Unable to load claims/)).toBeDefined();
+  claim.claim.status = "decided";
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.queryByText(/Unable to load claims/)).toBeNull();
+  const calls = fetchMock.mock.calls.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10000);
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
+});
+
+it("stops automatic retries after repeated polling failures", async () => {
+  vi.useFakeTimers();
+  const { fetchMock } = setup("in_progress");
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.getByRole("button", { name: "View CLM-1" })).toBeDefined();
+  fetchMock.mockRejectedValue(new Error("offline"));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000 + 1000 + 2000 + 4000);
+  });
+  expect(screen.getByText(/Unable to load claims/)).toBeDefined();
+  const calls = fetchMock.mock.calls.length;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20000);
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
 });

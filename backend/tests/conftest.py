@@ -21,8 +21,8 @@ def decision():
             calculation = {
                 "items": [
                     {
-                        "description": "Covered expense",
-                        "claimed_cents": amount_cents,
+                        "description": "Airport hotel, one night",
+                        "claimed_cents": max(24500, amount_cents),
                         "eligible_cents": amount_cents,
                     }
                 ],
